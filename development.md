@@ -42,6 +42,83 @@ Mailpit: <http://localhost:8025>
 
 The frontend development server uses the backend at `http://localhost:8000`, as configured in `frontend/.env`.
 
+### Windows Quick Start (PowerShell, no Bun required)
+
+These are the commands verified locally on Windows 11 with PowerShell, `uv`, Node.js/npm, and no Bun installed.
+
+1. Start the supporting services from the project root:
+
+```powershell
+docker compose up -d db mailpit
+```
+
+2. Prepare and start the backend from `backend`:
+
+```powershell
+uv sync
+uv run alembic upgrade head
+uv run python app/initial_data.py
+$env:PYTHONUTF8 = "1"
+uv run fastapi dev
+```
+
+Notes:
+
+- `alembic upgrade head` and `python app/initial_data.py` are the two commands inside `scripts/prestart.sh`, run directly here so you don't need a Bash shell.
+- `PYTHONUTF8=1` is required on Chinese Windows (GBK console); without it the FastAPI CLI crashes with `UnicodeEncodeError: 'gbk' codec can't encode character '\u26aa'` when printing its startup banner.
+- The `changethis` warnings are expected in development (`FASTAPI_ENV=development`).
+- `compose.yml` uses `postgres:18-alpine`; the Debian-based `postgres:18` image failed to start on this machine with `exec /usr/local/bin/docker-entrypoint.sh: no such file or directory`.
+
+3. Start the frontend in a second terminal from `frontend`:
+
+```powershell
+npm install
+npm run dev
+```
+
+Notes:
+
+- The project lockfile is for Bun, but the `frontend` package is self-contained, so `npm install` works as a fallback. Use `--workspaces=false` if npm tries to resolve the other workspace packages.
+- With Bun installed, the original commands still work: `bun install` and `bun run dev` from the project root.
+- Default superuser login: `admin@example.com` / `changethis` (from `.env`).
+
+#### Stopping the Services (Windows)
+
+1. Stop the backend and frontend dev servers: click the terminal where each is running and press `Ctrl+C`. If a process is still holding port `8000` or `5173` (for example after closing the terminal window), find and kill it from PowerShell:
+
+```powershell
+# Find process listening on a port
+netstat -ano | findstr :8000
+netstat -ano | findstr :5173
+
+# Kill it by PID (replace <PID> with the number from the last column above)
+taskkill /PID <PID> /F
+```
+
+2. Stop the Docker services (PostgreSQL and Mailpit) from the project root:
+
+```powershell
+docker compose stop db mailpit
+```
+
+Or stop and remove the containers while keeping the database data:
+
+```powershell
+docker compose down
+```
+
+To also wipe the database data volume (next start recreates and re-seeds everything, so run `alembic upgrade head` and `python app/initial_data.py` again):
+
+```powershell
+docker compose down -v
+```
+
+3. Check that nothing is still listening on the app ports:
+
+```powershell
+netstat -ano | findstr /R ":8000 :5173"
+```
+
 ### Frontend Served by FastAPI
 
 Build the frontend from the `frontend` directory:

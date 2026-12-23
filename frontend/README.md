@@ -17,6 +17,17 @@ bun run dev
 
 Then open <http://localhost:5173/> in your browser.
 
+### Without Bun (npm fallback)
+
+If Bun is not installed, run the frontend on its own with npm from the `frontend` directory:
+
+```bash
+npm install
+npm run dev
+```
+
+The frontend package is self-contained, so `npm install` works without installing the other workspace packages. See the Windows Quick Start section in [../development.md](../development.md) for the full PowerShell walkthrough.
+
 Run `uv run bash scripts/prestart.sh` and `uv run fastapi dev` from the `backend` directory, with PostgreSQL running in Docker Compose. See [../development.md](../development.md) for the complete setup.
 
 To serve the frontend with FastAPI, run `bun run build` from the `frontend` directory and open `http://localhost:8000`.
