@@ -5,7 +5,16 @@ from fastapi import APIRouter, HTTPException
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.models import Item, ItemCreate, ItemPublic, ItemsPublic, ItemUpdate, Message
+from app.models import (
+    Item,
+    ItemCreate,
+    ItemPublic,
+    ItemsPublic,
+    ItemUpdate,
+    Message,
+    SummaryJob,
+    SummaryJobPublic,
+)
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -79,7 +88,7 @@ def update_item(
     current_user: CurrentUser,
     id: uuid.UUID,
     item_in: ItemUpdate,
-) -> Any:
+) -> ItemPublic:
     """
     Update an item.
     """
@@ -93,7 +102,7 @@ def update_item(
     session.add(item)
     session.commit()
     session.refresh(item)
-    return item
+    return ItemPublic.model_validate(item)
 
 
 @router.delete("/{id}")
@@ -111,3 +120,23 @@ def delete_item(
     session.delete(item)
     session.commit()
     return Message(message="Item deleted successfully")
+
+
+@router.post(
+    "/{item_id}/summary-jobs", status_code=201, response_model=SummaryJobPublic
+)
+def create_summary_job(
+    session: SessionDep, current_user: CurrentUser, item_id: uuid.UUID
+) -> SummaryJobPublic:
+    item = session.get(Item, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if not current_user.is_superuser and (item.owner_id != current_user.id):
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    summary_job = SummaryJob(item_id=item.id)
+
+    session.add(summary_job)
+    session.commit()
+    session.refresh(summary_job)
+
+    return SummaryJobPublic.model_validate(summary_job)

@@ -1,7 +1,9 @@
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from pydantic import EmailStr
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -91,6 +93,9 @@ class Item(ItemBase, table=True):
         foreign_key="user.id", nullable=False, ondelete="CASCADE"
     )
     owner: User | None = Relationship(back_populates="items")
+    summary_jobs: list[SummaryJob] = Relationship(
+        back_populates="item", cascade_delete=True
+    )
 
 
 # Properties to return via API, id is always required
@@ -103,6 +108,55 @@ class ItemPublic(ItemBase):
 class ItemsPublic(SQLModel):
     data: list[ItemPublic]
     count: int
+
+
+class SummaryJob(SQLModel, table=True):
+    __tablename__ = "summary_job"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    item_id: uuid.UUID = Field(
+        foreign_key="item.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    status: str = Field(default="pending", max_length=20, index=True)
+    progress: int = Field(default=0, ge=0, le=100)
+    result: str | None = Field(default=None)
+    error: str | None = Field(default=None)
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    updated_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+    item: Item | None = Relationship(back_populates="summary_jobs")
+    events: list[SummaryEvent] = Relationship(back_populates="job", cascade_delete=True)
+
+
+class SummaryEvent(SQLModel, table=True):
+    __tablename__ = "summary_event"
+    __table_args__ = (
+        UniqueConstraint("job_id", "seq", name="uq_summary_event_job_seq"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    job_id: uuid.UUID = Field(
+        foreign_key="summary_job.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    seq: int = Field(ge=1)
+    event: str = Field(max_length=50)
+    data: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+    job: SummaryJob | None = Relationship(back_populates="events")
+
+
+class SummaryJobPublic(SQLModel):
+    id: uuid.UUID
+    item_id: uuid.UUID
+    status: str
+    progress: int
+    result: str | None = None
+    error: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 # Generic message
