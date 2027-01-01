@@ -275,4 +275,4 @@ export const ItemActionsMenu = ({ item }: ItemActionsMenuProps) => {
 
 ---
 
-[课程大纲](../../COURSE.md)　·　[上一课 · 第 4 课](04-create-mutation.md)
+[课程大纲](../../COURSE.md)　·　[上一课 · 第 4 课](04-create-mutation.md)　·　[下一课 · 第 6 课](06-background-tasks.md)
