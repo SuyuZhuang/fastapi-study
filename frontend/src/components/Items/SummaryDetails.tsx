@@ -83,10 +83,24 @@ const SummaryDetails = ({ item }: SummaryDetailsProps) => {
     setIsOpen(open)
   }
 
-  const query = useQuery({
+  const query = useQuery<SummaryJobPublic>({
     queryKey: ["summary-jobs", "detail", jobId],
     enabled: isOpen && Boolean(jobId),
     retry: false,
+
+    refetchInterval: ({ state }) => {
+      if (state.status !== "success") {
+        return false
+      }
+
+      const status = state.data?.status
+
+      return status === "pending" || status === "running" ? 1000 : false
+    },
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: true,
+
     queryFn: async ({ signal }) => {
       if (!jobId) {
         throw new Error("Missing job ID")
@@ -103,27 +117,34 @@ const SummaryDetails = ({ item }: SummaryDetailsProps) => {
     if (!jobId) {
       return <p>No recent task found. Generate a summary first.</p>
     }
-    if (query.isPaused) {
-      return <p role="status">Waiting for network…</p>
-    }
-    if (query.isPending) {
+    if (query.isPending && !query.isPaused) {
       return <p role="status">Loading summary details…</p>
     }
-    if (query.isError) {
-      return (
-        <div className="grid justify-items-start gap-3">
-          <p role="alert">Could not load summary details.</p>
-          <Button
-            variant="outline"
-            disabled={query.isFetching}
-            onClick={() => query.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
-      )
-    }
-    return <JobInfo job={query.data} />
+    return (
+      <div className="grid min-w-0 gap-3">
+        {query.data && <JobInfo job={query.data} />}
+
+        {query.isPaused && <p role="status">Waiting for network…</p>}
+
+        {query.isError && !query.isPaused && (
+          <div className="grid justify-items-start gap-3">
+            <p role="alert">
+              {query.data
+                ? "Refresh failed. Showing the last known progress."
+                : "Could not load summary details."}
+            </p>
+
+            <Button
+              variant="outline"
+              disabled={query.isFetching}
+              onClick={() => query.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
