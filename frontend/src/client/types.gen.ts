@@ -159,6 +159,44 @@ export type PrivateUserCreate = {
 };
 
 /**
+ * SummaryJobPublic
+ */
+export type SummaryJobPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Item Id
+     */
+    item_id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Progress
+     */
+    progress: number;
+    /**
+     * Result
+     */
+    result?: string | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+};
+
+/**
  * Token
  */
 export type Token = {
@@ -920,6 +958,66 @@ export type itemsUpdateItemResponses = {
 };
 
 export type itemsUpdateItemResponse = itemsUpdateItemResponses[keyof itemsUpdateItemResponses];
+
+export type itemsCreateSummaryJobData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/items/{item_id}/summary-jobs';
+};
+
+export type itemsCreateSummaryJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type itemsCreateSummaryJobError = itemsCreateSummaryJobErrors[keyof itemsCreateSummaryJobErrors];
+
+export type itemsCreateSummaryJobResponses = {
+    /**
+     * Successful Response
+     */
+    201: SummaryJobPublic;
+};
+
+export type itemsCreateSummaryJobResponse = itemsCreateSummaryJobResponses[keyof itemsCreateSummaryJobResponses];
+
+export type summaryJobsReadSummaryJobData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/summary-jobs/{job_id}';
+};
+
+export type summaryJobsReadSummaryJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type summaryJobsReadSummaryJobError = summaryJobsReadSummaryJobErrors[keyof summaryJobsReadSummaryJobErrors];
+
+export type summaryJobsReadSummaryJobResponses = {
+    /**
+     * Successful Response
+     */
+    200: SummaryJobPublic;
+};
+
+export type summaryJobsReadSummaryJobResponse = summaryJobsReadSummaryJobResponses[keyof summaryJobsReadSummaryJobResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

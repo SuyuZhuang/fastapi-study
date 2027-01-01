@@ -1,7 +1,7 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Sparkles } from "lucide-react"
-import { useState } from "react"
-
-import type { ItemPublic } from "@/client"
+import { useRef, useState } from "react"
+import { type ItemPublic, ItemsService } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -14,6 +14,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { LoadingButton } from "@/components/ui/loading-button"
+import useCustomToast from "@/hooks/useCustomToast"
+import { handleError } from "@/utils.ts"
 
 interface GenerateSummaryProps {
   item: ItemPublic
@@ -22,17 +25,61 @@ interface GenerateSummaryProps {
 
 const GenerateSummary = ({ item, onSuccess }: GenerateSummaryProps) => {
   const [isOpen, setIsOpen] = useState(false)
+  const submittingRef = useRef(false)
+  const queryClient = useQueryClient()
+  const { showSuccessToast, showErrorToast } = useCustomToast()
+
+  const createSummaryJob = async (itemId: string) => {
+    const response = await ItemsService.createSummaryJob({
+      path: {
+        item_id: itemId,
+      },
+      timeout: 60000,
+    })
+
+    return response.data
+  }
+
+  const mutation = useMutation({
+    mutationFn: createSummaryJob,
+    retry: false,
+    networkMode: "always",
+    onSuccess: (job) => {
+      queryClient.setQueryData(
+        ["summary-jobs", "last-created", job.item_id],
+        job.id,
+      )
+      showSuccessToast("Summary task created")
+
+      setIsOpen(false)
+
+      onSuccess()
+    },
+    onError: handleError.bind(showErrorToast),
+    onSettled: () => {
+      submittingRef.current = false
+    },
+  })
 
   const handleGenerate = () => {
-    console.log("Item ID:", item.id)
-    console.log("Item Title:", item.title)
+    if (submittingRef.current) {
+      return
+    }
 
-    setIsOpen(false)
-    onSuccess()
+    submittingRef.current = true
+
+    mutation.mutate(item.id)
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!mutation.isPending) {
+          setIsOpen(open)
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
           <Sparkles />
@@ -40,7 +87,10 @@ const GenerateSummary = ({ item, onSuccess }: GenerateSummaryProps) => {
         </DropdownMenuItem>
       </DialogTrigger>
 
-      <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
+      <DialogContent
+        className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md"
+        showCloseButton={!mutation.isPending}
+      >
         <DialogHeader>
           <DialogTitle>Generate Summary</DialogTitle>
           <DialogDescription>
@@ -64,10 +114,14 @@ const GenerateSummary = ({ item, onSuccess }: GenerateSummaryProps) => {
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant={"outline"}>Cancel</Button>
+            <Button variant={"outline"} disabled={mutation.isPending}>
+              Cancel
+            </Button>
           </DialogClose>
 
-          <Button onClick={handleGenerate}>Generate</Button>
+          <LoadingButton loading={mutation.isPending} onClick={handleGenerate}>
+            Generate
+          </LoadingButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
