@@ -1,6 +1,8 @@
 # FastAPI 全栈实战课程大纲
 
-**已完成 2 / 23 课。接下来从第 3 课开始，在 Items 菜单中加入「生成摘要」。**
+**已完成 5 / 23 课，下一课是第 6 课「模拟后台生成摘要」。**
+
+点击第 1～5 课的标题可打开独立讲义。每课包含手写步骤、调试断点、验收用例和通过验收的代码。
 
 以现有项目为基础，先让用户为一条 Item 创建摘要、跟踪进度和查看历史，再让用户从自己的多条笔记中查找资料、连续追问，并通过引用回到原文。
 
@@ -8,25 +10,25 @@
 
 ## 第一阶段 · 用 FastAPI 管理摘要任务
 
-- [x] **第 1 课 · 创建任务**\
+- [x] **[第 1 课 · 创建任务](docs/lessons/01-create-summary-job.md)**\
   实现 `POST /api/v1/items/{item_id}/summary-jobs`。沿着请求跟踪依赖注入、UUID 校验、SQLModel 对象状态、事务提交和响应模型转换。\
   **验收**　创建成功返回 201，初始状态为 `pending`、进度为 0。连续提交得到不同任务 ID，失败请求不新增记录。参照 [创建路由](backend/app/api/routes/items.py) 和 [模型定义](backend/app/models.py)。
 
-- [x] **第 2 课 · 查询详情与复用权限判断**\
+- [x] **[第 2 课 · 查询详情与复用权限判断](docs/lessons/02-read-summary-job.md)**\
   实现 `GET /api/v1/summary-jobs/{job_id}`。通过 `SummaryJob.item` 找到所属资源，用 `AccessibleSummaryJob` 提供已鉴权的任务，创建与查询共用 `check_item_access`。\
   **验收**　所有者和管理员查询返回 200，越权返回 403，任务不存在返回 404。重复查询结果一致，OpenAPI 正确声明 UUID 路径参数。参照 [依赖定义](backend/app/api/deps.py) 和 [详情路由](backend/app/api/routes/summary_jobs.py)。
 
 ## 第二阶段 · 从 React 页面发起请求
 
-- [ ] **第 3 课 · 增加「生成摘要」菜单和确认弹窗**\
+- [x] **[第 3 课 · 增加「生成摘要」菜单和确认弹窗](docs/lessons/03-summary-dialog.md)**\
   沿着 [Items 页面](frontend/src/routes/_layout/items.tsx) → [表格列](frontend/src/components/Items/columns.tsx) → [操作菜单](frontend/src/components/Items/ItemActionsMenu.tsx) 跟踪当前行数据，参考 [删除弹窗](frontend/src/components/Items/DeleteItem.tsx) 自己拆出组件。练习 TypeScript、TSX、Props、事件回调、`useState` 和 shadcn/ui。\
   **验收**　交替打开两行，弹窗标题始终对应当前 Item。取消和 Esc 均可关闭，焦点回到可继续操作的位置。此课只验证交互，Network 面板中应有 0 次创建任务请求。
 
-- [ ] **第 4 课 · 接通创建接口**\
+- [x] **[第 4 课 · 接通创建接口](docs/lessons/04-create-mutation.md)**\
   从 OpenAPI 生成 TypeScript 客户端，参考 [新增 Item](frontend/src/components/Items/AddItem.tsx) 使用 TanStack Query 的 `useMutation`。观察浏览器发出的 URL、认证头、状态码和响应。\
   **验收**　确认后发送一次 POST，请求期间禁用重复提交。成功后保存返回的任务 ID，失败时展示错误并允许重试。
 
-- [ ] **第 5 课 · 展示任务详情**\
+- [x] **[第 5 课 · 展示任务详情](docs/lessons/05-summary-details.md)**\
   用任务 ID 查询详情，区分弹窗开关、当前任务 ID 和服务端缓存。练习 `useQuery`、查询键和条件渲染。\
   **验收**　能展示加载中、等待执行和错误状态。快速切换两条记录时，旧请求的响应不会覆盖新任务。
 

@@ -2,6 +2,7 @@ import { EllipsisVertical } from "lucide-react"
 import { useState } from "react"
 
 import type { ItemPublic } from "@/client"
+import SummaryDetails from "@/components/Items/SummaryDetails"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -29,6 +30,7 @@ export const ItemActionsMenu = ({ item }: ItemActionsMenuProps) => {
       <DropdownMenuContent align="end">
         <EditItem item={item} onSuccess={() => setOpen(false)} />
         <GenerateSummary item={item} onSuccess={() => setOpen(false)} />
+        <SummaryDetails item={item} />
         <DeleteItem id={item.id} onSuccess={() => setOpen(false)} />
       </DropdownMenuContent>
     </DropdownMenu>
