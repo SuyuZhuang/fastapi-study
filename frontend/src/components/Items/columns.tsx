@@ -67,7 +67,7 @@ export const columns: ColumnDef<DataTableFeatures, ItemPublic>[] = [
     header: () => <span className="sr-only">Actions</span>,
     cell: ({ row }) => (
       <div className="flex justify-end">
-        <ItemActionsMenu item={row.original} />
+        <ItemActionsMenu key={row.original.id} item={row.original} />
       </div>
     ),
   },
