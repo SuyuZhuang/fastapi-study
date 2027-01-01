@@ -188,4 +188,4 @@ def run_summary_job(job_id: uuid.UUID) -> None:
 
 ---
 
-[课程大纲](../../COURSE.md)　·　[上一课 · 第 5 课](05-summary-details.md)
+[课程大纲](../../COURSE.md)　·　[上一课 · 第 5 课](05-summary-details.md)　·　[下一课 · 第 7 课](07-summary-polling.md)

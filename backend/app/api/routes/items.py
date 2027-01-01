@@ -15,6 +15,7 @@ from app.models import (
     SummaryJob,
     SummaryJobPublic,
 )
+from app.summary_events import append_event
 from app.summary_tasks import run_summary_job
 
 router = APIRouter(prefix="/items", tags=["items"])
@@ -138,6 +139,8 @@ def create_summary_job(
 
     session.add(summary_job)
     session.flush()
+
+    append_event(session, summary_job)
 
     response = SummaryJobPublic.model_validate(summary_job)
 

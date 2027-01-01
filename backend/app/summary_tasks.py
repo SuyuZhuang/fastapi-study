@@ -6,6 +6,7 @@ from sqlmodel import Session
 
 from app.core.db import engine
 from app.models import SummaryJob, get_datetime_utc
+from app.summary_events import append_event
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ def run_summary_job(job_id: uuid.UUID) -> None:
         job.status = "running"
         job.progress = 10
         job.updated_at = get_datetime_utc()
+        append_event(session, job)
 
     try:
         for progress in (30, 60, 90, 100):
@@ -52,6 +54,8 @@ def run_summary_job(job_id: uuid.UUID) -> None:
                     job.result = f"模拟摘要：{text[:80]}"
                     job.error = None
                     job.status = "success"
+
+                append_event(session, job)
     except Exception:
         logger.exception(
             "Summary job failed: %s",
@@ -72,3 +76,5 @@ def run_summary_job(job_id: uuid.UUID) -> None:
             job.result = None
             job.error = "摘要生成失败，请重新生成。"
             job.updated_at = get_datetime_utc()
+
+            append_event(session, job)
