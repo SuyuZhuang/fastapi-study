@@ -214,6 +214,8 @@ git diff --stat -- src/client
 
 ### 5.3 拆出 JobActions
 
+沿用普通生成的 `networkMode: "always"`、`retry: false` 和 60 秒请求超时。离线点击时立即尝试请求，失败后允许用户刷新确认。可以在浏览器切到 Offline，点击 Retry job，关闭弹窗后恢复网络，检查 Network 里有没有延迟发出的重试请求。
+
 在 [Items 组件目录](../../frontend/src/components/Items) 新建 `JobActions.tsx`，按第 7.4 节实现。先写一个按钮调通 cancel，再加 retry 分支。
 
 - `useMutation` 根据操作类型选择接口。请求期间禁用按钮，关闭自动重试。服务端用状态判断、行锁和唯一约束处理重复操作。
@@ -355,6 +357,8 @@ def downgrade() -> None:
 
 在 [summary_tasks.py](../../backend/app/summary_tasks.py) 中增加 `from fastapi import BackgroundTasks`，模型导入改为 `from app.models import SummaryJob, SummaryJobPublic, get_datetime_utc`。在现有 `run_summary_job` 下方追加函数。
 
+在领取任务的事务内，紧跟 `text = item.description or item.title` 写下 `should_fail = item.title.startswith("[fail]")`。90% 时用 `if progress == 90 and should_fail:` 判断模拟失败。运行中修改标题只影响后续领取的任务，可以用这个方法验证重试读取的是新内容。
+
 ```python
 def enqueue_summary_job(
     session: Session,
@@ -483,12 +487,13 @@ export default function JobActions({
   const queryClient = useQueryClient()
   const action = useMutation({
     retry: false,
+    networkMode: "always",
     mutationFn: async (operation: "cancel" | "retry") => {
-      const path = { job_id: job.id }
+      const options = { path: { job_id: job.id }, timeout: 60000 }
       const response =
         operation === "cancel"
-          ? await SummaryJobsService.jobsCancelSummaryJob({ path })
-          : await SummaryJobsService.jobsRetrySummaryJob({ path })
+          ? await SummaryJobsService.jobsCancelSummaryJob(options)
+          : await SummaryJobsService.jobsRetrySummaryJob(options)
       return response.data
     },
     onSuccess: (saved, operation) => {

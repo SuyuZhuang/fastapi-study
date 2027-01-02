@@ -1,6 +1,8 @@
 import logging
 import time
 import uuid
+from contextlib import closing
+from typing import Literal
 
 from fastapi import BackgroundTasks
 from sqlmodel import Session
@@ -8,77 +10,69 @@ from sqlmodel import Session
 from app.core.db import engine
 from app.models import SummaryJob, SummaryJobPublic, get_datetime_utc
 from app.summary_events import append_event
+from app.summary_model import SummaryError, stream_summary
 
 logger = logging.getLogger(__name__)
+
+
+def save_snapshot(
+    job_id: uuid.UUID,
+    status: Literal["running", "success", "failed"],
+    *,
+    result: str | None = None,
+    error: str | None = None,
+) -> bool:
+    with Session(engine) as session, session.begin():
+        job = session.get(SummaryJob, job_id, with_for_update=True)
+        if job is None or job.status != "running":
+            return False
+
+        job.status = status
+        if status == "running":
+            job.progress = 50
+        elif status == "success":
+            job.progress = 100
+        job.result = result
+        job.error = error
+        job.updated_at = get_datetime_utc()
+        append_event(session, job)
+        return True
 
 
 def run_summary_job(job_id: uuid.UUID) -> None:
     with Session(engine) as session, session.begin():
         job = session.get(SummaryJob, job_id, with_for_update=True)
-
         if job is None or job.status != "pending":
             return
-
         item = job.item
         if item is None:
             return
-        text = item.description or item.title
-        full_summary = f"模拟摘要：{text[:80]}"
-
+        text = f"标题：{item.title}\n正文：{item.description or ''}"
         job.status = "running"
         job.progress = 10
         job.updated_at = get_datetime_utc()
         append_event(session, job)
 
+    result = ""
+    last_saved: float | None = None
     try:
-        for progress in (30, 60, 90, 100):
-            time.sleep(3)
+        with closing(stream_summary(text)) as chunks:
+            for piece in chunks:
+                result += piece
+                now = time.monotonic()
+                if last_saved is None or now - last_saved >= 0.5:
+                    if not save_snapshot(job_id, "running", result=result):
+                        return
+                    last_saved = now
 
-            with Session(engine) as session, session.begin():
-                job = session.get(
-                    SummaryJob,
-                    job_id,
-                    with_for_update=True,
-                )
-
-                if job is None or job.status != "running":
-                    return
-
-                job.progress = progress
-                job.updated_at = get_datetime_utc()
-
-                if progress == 90 and job.item and job.item.title.startswith("[fail]"):
-                    raise RuntimeError("Simulated failure")
-
-                end = len(full_summary) * progress // 100
-                job.result = full_summary[:end]
-                if progress == 100:
-                    job.error = None
-                    job.status = "success"
-
-                append_event(session, job)
-    except Exception:
-        logger.exception(
-            "Summary job failed: %s",
-            job_id,
-        )
-
-        with Session(engine) as session, session.begin():
-            job = session.get(
-                SummaryJob,
-                job_id,
-                with_for_update=True,
-            )
-
-            if job is None or job.status != "running":
-                return
-
-            job.status = "failed"
-            job.result = None
-            job.error = "摘要生成失败，请重新生成。"
-            job.updated_at = get_datetime_utc()
-
-            append_event(session, job)
+        if not result.strip():
+            raise SummaryError("模型返回了空摘要，请重试。")
+        save_snapshot(job_id, "success", result=result)
+    except SummaryError as exc:
+        save_snapshot(job_id, "failed", error=str(exc))
+    except Exception as exc:
+        logger.error("Summary job %s failed: %s", job_id, type(exc).__name__)
+        save_snapshot(job_id, "failed", error="摘要生成失败，请重新生成。")
 
 
 def enqueue_summary_job(

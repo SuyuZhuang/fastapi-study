@@ -3,8 +3,10 @@ from typing import Literal, Self
 
 from pydantic import (
     EmailStr,
+    Field,
     HttpUrl,
     PostgresDsn,
+    SecretStr,
     computed_field,
     field_validator,
     model_validator,
@@ -27,6 +29,10 @@ class Settings(BaseSettings):
     FASTAPI_ENV: Literal["development"] | None = None
 
     PROJECT_NAME: str
+    SUMMARY_ENDPOINT: HttpUrl | None = None
+    SUMMARY_API_KEY: SecretStr | None = None
+    SUMMARY_MODEL: str = "qwen-plus"
+    SUMMARY_READ_TIMEOUT: float = Field(default=20.0, gt=0)
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn
 

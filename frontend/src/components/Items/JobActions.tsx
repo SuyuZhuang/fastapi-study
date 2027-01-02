@@ -20,12 +20,13 @@ export default function JobActions({
   const queryClient = useQueryClient()
   const action = useMutation({
     retry: false,
+    networkMode: "always",
     mutationFn: async (operation: "cancel" | "retry") => {
-      const path = { job_id: job.id }
+      const options = { path: { job_id: job.id }, timeout: 60000 }
       const response =
         operation === "cancel"
-          ? await SummaryJobsService.jobsCancelSummaryJob({ path })
-          : await SummaryJobsService.jobsRetrySummaryJob({ path })
+          ? await SummaryJobsService.jobsCancelSummaryJob(options)
+          : await SummaryJobsService.jobsRetrySummaryJob(options)
       return response.data
     },
     onSuccess: (saved, operation) => {
