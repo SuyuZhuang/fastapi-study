@@ -23,6 +23,14 @@ services:
       - --api
       # Enable the Dashboard and API in insecure mode for local development
       - --api.insecure=true
+  redis:
+    image: redis:7
+    command: [ "redis-server", "--appendonly", "yes" ]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - summary-redis-data:/data
+
   db:
     ports:
       - "5432:5432"
@@ -98,3 +106,7 @@ services:
       - ./frontend/test-results:/app/frontend/test-results
     ports:
       - 9323:9323
+
+
+volumes:
+  summary-redis-data:

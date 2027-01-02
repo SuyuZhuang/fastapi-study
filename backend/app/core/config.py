@@ -1,4 +1,5 @@
 import warnings
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import (
@@ -16,8 +17,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        # Use top level .env file (one level above ./backend/)
-        env_file="../.env",
+        env_file=Path(__file__).resolve().parents[3] / ".env",
         env_ignore_empty=True,
         extra="ignore",
     )
@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     SUMMARY_API_KEY: SecretStr | None = None
     SUMMARY_MODEL: str = "qwen-plus"
     SUMMARY_READ_TIMEOUT: float = Field(default=20.0, gt=0)
+
+    SUMMARY_REDIS_URL: str = "redis://127.0.0.1:6380/0"
+
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn
 

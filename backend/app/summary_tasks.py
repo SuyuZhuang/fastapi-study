@@ -4,13 +4,14 @@ import uuid
 from contextlib import closing
 from typing import Literal
 
-from fastapi import BackgroundTasks
+from redis.exceptions import RedisError
 from sqlmodel import Session
 
 from app.core.db import engine
 from app.models import SummaryJob, SummaryJobPublic, get_datetime_utc
 from app.summary_events import append_event
 from app.summary_model import SummaryError, stream_summary
+from app.summary_queue import publish_job
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,6 @@ def run_summary_job(job_id: uuid.UUID) -> None:
 
 def enqueue_summary_job(
     session: Session,
-    background_tasks: BackgroundTasks,
     item_id: uuid.UUID,
     *,
     retry_of_id: uuid.UUID | None = None,
@@ -88,5 +88,16 @@ def enqueue_summary_job(
     append_event(session, job)
     response = SummaryJobPublic.model_validate(job)
     session.commit()
-    background_tasks.add_task(run_summary_job, response.id)
+
+    try:
+        message_id = publish_job(response.id)
+    except RedisError:
+        logger.warning("Publish deferred job=%s", response.id)
+    else:
+        logger.info(
+            "Published job=%s message=%s",
+            response.id,
+            message_id,
+        )
+
     return response

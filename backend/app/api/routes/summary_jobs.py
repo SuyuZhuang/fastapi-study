@@ -3,7 +3,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlmodel import Session, select
@@ -108,7 +108,6 @@ def cancel_summary_job(
 def retry_summary_job(
     summary_job: AccessibleSummaryJob,
     session: SessionDep,
-    background_tasks: BackgroundTasks,
 ) -> SummaryJobPublic:
     parent = lock_job(session, summary_job.id)
     if parent.status != "failed":
@@ -120,6 +119,4 @@ def retry_summary_job(
     if existing is not None:
         return SummaryJobPublic.model_validate(existing)
 
-    return enqueue_summary_job(
-        session, background_tasks, parent.item_id, retry_of_id=parent.id
-    )
+    return enqueue_summary_job(session, parent.item_id, retry_of_id=parent.id)

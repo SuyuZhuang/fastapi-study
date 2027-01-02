@@ -18,6 +18,22 @@
             "envFile": "${workspaceFolder}/.env",
         },
         {
+            "name": "Summary Worker（本地模拟模型）",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "app.summary_worker",
+            "cwd": "${workspaceFolder}/backend",
+            "windows": {
+                "python": "${workspaceFolder}/.venv/Scripts/python.exe"
+            },
+            "env": {
+                "SUMMARY_ENDPOINT": "http://127.0.0.1:8012/chat/completions",
+                "SUMMARY_API_KEY": "local-demo",
+                "SUMMARY_MODEL": "qwen-plus",
+                "SUMMARY_READ_TIMEOUT": "3"
+            }
+        },
+        {
             "type": "chrome",
             "request": "launch",
             "name": "Debug Frontend: Launch Chrome against http://localhost:5173",

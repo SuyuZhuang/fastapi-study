@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep, check_item_access
@@ -130,13 +130,12 @@ def create_summary_job(
     session: SessionDep,
     current_user: CurrentUser,
     item_id: uuid.UUID,
-    background_tasks: BackgroundTasks,
 ) -> SummaryJobPublic:
     item = session.get(Item, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     check_item_access(item, current_user)
-    return enqueue_summary_job(session, background_tasks, item_id)
+    return enqueue_summary_job(session, item_id)
 
 
 @router.get("/{item_id}/summary-jobs", response_model=SummaryJobsPublic)
