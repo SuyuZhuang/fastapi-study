@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep, check_item_access
@@ -15,6 +15,8 @@ from app.models import (
     SummaryJob,
     SummaryJobPublic,
 )
+from app.summary_events import append_event
+from app.summary_tasks import run_summary_job
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -124,7 +126,10 @@ def delete_item(
     "/{item_id}/summary-jobs", status_code=201, response_model=SummaryJobPublic
 )
 def create_summary_job(
-    session: SessionDep, current_user: CurrentUser, item_id: uuid.UUID
+    session: SessionDep,
+    current_user: CurrentUser,
+    item_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
 ) -> SummaryJobPublic:
     item = session.get(Item, item_id)
     if not item:
@@ -133,7 +138,14 @@ def create_summary_job(
     summary_job = SummaryJob(item_id=item.id)
 
     session.add(summary_job)
-    session.commit()
-    session.refresh(summary_job)
+    session.flush()
 
-    return SummaryJobPublic.model_validate(summary_job)
+    append_event(session, summary_job)
+
+    response = SummaryJobPublic.model_validate(summary_job)
+
+    session.commit()
+
+    background_tasks.add_task(run_summary_job, response.id)
+
+    return response
