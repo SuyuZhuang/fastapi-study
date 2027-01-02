@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { FileText } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import {
   type ItemPublic,
@@ -19,6 +19,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+
+import { StreamError, subscribe } from "./summaryStream"
 
 interface SummaryDetailsProps {
   item: ItemPublic
@@ -51,6 +53,9 @@ function JobInfo({ job }: JobInfoProps) {
       </div>
       {job.status === "pending" && <p>Waiting to start…</p>}
       {job.status === "running" && <p>Generating summary…</p>}
+      {job.status === "running" && job.result && (
+        <p className="whitespace-pre-wrap">{job.result}</p>
+      )}
       {job.status === "success" && (
         <div>
           <p className="text-sm font-medium">Summary</p>
@@ -66,10 +71,131 @@ function JobInfo({ job }: JobInfoProps) {
   )
 }
 
+interface LiveJobProps {
+  jobId: string
+  onRetry: () => void
+}
+
+function LiveJob({ jobId, onRetry }: LiveJobProps) {
+  const [job, setJob] = useState<SummaryJobPublic>()
+  const [notice, setNotice] = useState("")
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    let after = 0
+    let retries = 0
+    let timer: number | undefined
+
+    async function checkDetail(last?: SummaryJobPublic) {
+      const { data } = await SummaryJobsService.jobsReadSummaryJob({
+        path: { job_id: jobId },
+        signal,
+      })
+      if (signal.aborted) return
+      setJob(data)
+      if (!last) {
+        setNotice("No event history. Showing saved details.")
+      } else if (
+        data.status !== last.status ||
+        data.result !== last.result ||
+        data.progress !== last.progress ||
+        data.error !== last.error
+      ) {
+        setNotice("Stream and details differ. Showing saved details.")
+      } else {
+        setNotice("")
+      }
+    }
+
+    function showError(message: string) {
+      if (signal.aborted) return
+      setNotice(message)
+      setFailed(true)
+    }
+
+    async function connect() {
+      let terminal: SummaryJobPublic | undefined
+      try {
+        for await (const { seq, job: next } of subscribe(
+          jobId,
+          after,
+          signal,
+        )) {
+          if (signal.aborted) return
+          if (seq <= after) continue
+          if (seq !== after + 1) break
+
+          setJob(next)
+          setNotice("")
+          after = seq
+          retries = 0
+          if (next.status === "success" || next.status === "failed") {
+            terminal = next
+            break
+          }
+        }
+      } catch (error) {
+        if (signal.aborted) return
+        if (error instanceof StreamError && error.status === 409) {
+          await checkDetail().catch(() => showError("Could not load details."))
+          return
+        }
+        if (error instanceof StreamError && (error.status ?? 0) < 500) {
+          showError(error.message)
+          return
+        }
+        if (!(error instanceof TypeError || error instanceof StreamError)) {
+          showError("Invalid event data.")
+          return
+        }
+      }
+
+      if (signal.aborted) return
+      if (terminal) {
+        await checkDetail(terminal).catch(() =>
+          showError("Could not verify details."),
+        )
+        return
+      }
+
+      if (retries >= 3) {
+        showError("Stream interrupted.")
+        return
+      }
+      const delay = 1000 * 2 ** retries
+      retries += 1
+      setNotice("Reconnecting…")
+      timer = window.setTimeout(() => void connect(), delay)
+    }
+
+    void connect()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [jobId])
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      {job && <JobInfo job={job} />}
+      {!job && !notice && <p role="status">Connecting…</p>}
+      {notice && <p role={failed ? "alert" : "status"}>{notice}</p>}
+      {failed && (
+        <Button variant="outline" onClick={onRetry}>
+          Retry
+        </Button>
+      )}
+    </div>
+  )
+}
+
 const SummaryDetails = ({ item }: SummaryDetailsProps) => {
   const queryClient = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
   const [jobId, setJobId] = useState<string>()
+  const [attempt, setAttempt] = useState(0)
 
   const handleOpenChange = (open: boolean) => {
     if (open) {
@@ -81,70 +207,6 @@ const SummaryDetails = ({ item }: SummaryDetailsProps) => {
       setJobId(id)
     }
     setIsOpen(open)
-  }
-
-  const query = useQuery<SummaryJobPublic>({
-    queryKey: ["summary-jobs", "detail", jobId],
-    enabled: isOpen && Boolean(jobId),
-    retry: false,
-
-    refetchInterval: ({ state }) => {
-      if (state.status !== "success") {
-        return false
-      }
-
-      const status = state.data?.status
-
-      return status === "pending" || status === "running" ? 1000 : false
-    },
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: true,
-
-    queryFn: async ({ signal }) => {
-      if (!jobId) {
-        throw new Error("Missing job ID")
-      }
-      const response = await SummaryJobsService.jobsReadSummaryJob({
-        path: { job_id: jobId },
-        signal,
-      })
-      return response.data
-    },
-  })
-
-  const renderContent = () => {
-    if (!jobId) {
-      return <p>No recent task found. Generate a summary first.</p>
-    }
-    if (query.isPending && !query.isPaused) {
-      return <p role="status">Loading summary details…</p>
-    }
-    return (
-      <div className="grid min-w-0 gap-3">
-        {query.data && <JobInfo job={query.data} />}
-
-        {query.isPaused && <p role="status">Waiting for network…</p>}
-
-        {query.isError && !query.isPaused && (
-          <div className="grid justify-items-start gap-3">
-            <p role="alert">
-              {query.data
-                ? "Refresh failed. Showing the last known progress."
-                : "Could not load summary details."}
-            </p>
-
-            <Button
-              variant="outline"
-              disabled={query.isFetching}
-              onClick={() => query.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        )}
-      </div>
-    )
   }
 
   return (
@@ -163,7 +225,16 @@ const SummaryDetails = ({ item }: SummaryDetailsProps) => {
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 min-w-0 overflow-y-auto py-4 [overflow-wrap:anywhere]">
-          {renderContent()}
+          {isOpen &&
+            (jobId ? (
+              <LiveJob
+                key={`${jobId}:${attempt}`}
+                jobId={jobId}
+                onRetry={() => setAttempt((value) => value + 1)}
+              />
+            ) : (
+              <p>No recent task found. Generate a summary first.</p>
+            ))}
         </div>
         <DialogFooter>
           <DialogClose asChild>

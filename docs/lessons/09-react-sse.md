@@ -1,10 +1,10 @@
 # 第 9 课 · 在 React 中消费 SSE 事件流
 
-[课程大纲](../../COURSE.md) · [第 8 课](08-summary-events.md) · 练习中
+[课程大纲](../../COURSE.md) · [第 8 课](08-summary-events.md) · 功能验收通过
 
 打开一条正在执行的任务，观察正文随进度逐段变长。在收到第 3 条事件后断网，恢复时从第 4 条开始。关闭弹窗或切换任务，旧请求和重连计时器都应结束。最后用一次 GET 核对任务结果。
 
-**先做第 1～5 节，再对照第 6 节完整代码。** 本课新增 `frontend/src/components/Items/summaryStream.ts`，修改 [SummaryDetails.tsx](../../frontend/src/components/Items/SummaryDetails.tsx) 与 [summary_tasks.py](../../backend/app/summary_tasks.py)。沿用现有的 `SummaryEvent`、`SummaryJobPublic`、SDK 和 Zod，所有修改由你手写。
+**先做第 1～5 节，再对照第 6 节完整代码。** 本课新增 [summaryStream.ts](../../frontend/src/components/Items/summaryStream.ts)，修改 [SummaryDetails.tsx](../../frontend/src/components/Items/SummaryDetails.tsx) 与 [summary_tasks.py](../../backend/app/summary_tasks.py)。沿用现有的 `SummaryEvent`、`SummaryJobPublic`、SDK 和 Zod，所有修改由你手写。
 
 ## 1. 用两条事件设计页面行为
 
@@ -82,13 +82,17 @@ data: {"id":"J1","item_id":"A","status":"running","progress":60,"result":"模拟
 ### 4.1 修改 SummaryDetails
 
 1. 保留 `useQueryClient` 和 `handleOpenChange`，打开时读取第 4 课写下的 `last-created` 任务 ID。移除本组件中第 7 课的 `useQuery` 轮询与旧的 `renderContent`。将 `useEffect` 加入 React 导入。
-2. 新增 `LiveJob` 子组件负责订阅。只在弹窗打开且存在 ID 时挂载，使用 `key={jobId}` 隔离不同任务。关闭即卸载，避免对话框退出动画期间继续处理旧流。
+2. 在 `SummaryDetails` 中声明 `const [attempt, setAttempt] = useState(0)`。新增 `LiveJob` 子组件，接收任务 ID 和手动重试回调 `onRetry`。用任务 ID 和重试次数组成 `key`，切换任务或手动重试时创建新实例。只在弹窗打开且存在 ID 时挂载，关闭即卸载。
 3. 在 `JobInfo` 中加上 `running` 且存在 `result` 时的正文展示。`success` 显示最终结果，`failed` 显示失败原因。使用 `whitespace-pre-wrap` 保留正文换行。
 
 ```tsx
 {isOpen &&
   (jobId ? (
-    <LiveJob key={jobId} jobId={jobId} />
+    <LiveJob
+      key={`${jobId}:${attempt}`}
+      jobId={jobId}
+      onRetry={() => setAttempt((value) => value + 1)}
+    />
   ) : (
     <p>No recent task found. Generate a summary first.</p>
   ))}
@@ -107,7 +111,7 @@ useEffect(() => {
     controller.abort()
     window.clearTimeout(timer)
   }
-}, [jobId, attempt])
+}, [jobId])
 ```
 
 这是结构示意，完整变量定义见第 6 节。Effect 本身同步返回清理函数，内部 `connect` 执行异步读取。进度变化会触发渲染，把 `job` 放进依赖数组会导致每条事件都重新连接。
@@ -140,7 +144,19 @@ useEffect(() => {
 ..\node_modules\.bin\biome.cmd check src/components/Items/summaryStream.ts src/components/Items/SummaryDetails.tsx
 ```
 
-## 6. 完整参考代码
+### 5.1 功能验收记录
+
+- Chrome 通过页面创建任务，连接 FastAPI 和独立 PostgreSQL schema。成功任务在第 3 条事件后人为结束响应，浏览器携带 `after=3` 恢复。数据库进度依次为 0、10、30、60、90、100，各阶段正文与预期前缀一致。`[fail]` 任务以 60% 失败并清空正文。两条任务各请求一次详情。
+- 对同一组含中文、emoji、多行 data、心跳及未完成尾帧的数据，分别使用 LF 和 CRLF，验证了 778 种两段切分和两组逐字节输入。
+- 在 Chrome 中模拟重复事件、序号缺口、详情与终态不一致、409、403 和 503。连续 503 时依次约等 1、2、4 秒重连。手动 Retry 从 0 开始，切换任务后显示对应正文，倒计时中关闭弹窗并等待 4.3 秒，旧请求未重启。
+
+### 5.2 手动 Retry 和 Effect 的依赖
+
+`LiveJob` 中的按钮用 `onClick={onRetry}` 通知父组件递增 `attempt`。假设任务 ID 是 J1，第一次点击后，`key` 从 `J1:0` 变成 `J1:1`。React 卸载旧组件，执行清理函数，再为新组件初始化 `job`、`notice` 和 `failed`。Effect 只依赖 `jobId`，在新组件挂载时从 `after=0` 开始订阅。
+
+在清理函数和 `connect()` 入口打断点。先模拟 403，恢复接口后点击 Retry，确认旧连接已取消、新请求携带 `after=0`。再在第 3 条事件后断流，观察自动重连复用同一个组件实例，携带 `after=3`。
+
+## 6. 功能验收版本
 
 ### backend/app/summary_tasks.py
 
@@ -419,11 +435,15 @@ function JobInfo({ job }: JobInfoProps) {
   )
 }
 
-function LiveJob({ jobId }: { jobId: string }) {
+interface LiveJobProps {
+  jobId: string
+  onRetry: () => void
+}
+
+function LiveJob({ jobId, onRetry }: LiveJobProps) {
   const [job, setJob] = useState<SummaryJobPublic>()
   const [notice, setNotice] = useState("")
   const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -519,7 +539,7 @@ function LiveJob({ jobId }: { jobId: string }) {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [jobId, attempt])
+  }, [jobId])
 
   return (
     <div className="grid min-w-0 gap-3">
@@ -527,15 +547,7 @@ function LiveJob({ jobId }: { jobId: string }) {
       {!job && !notice && <p role="status">Connecting…</p>}
       {notice && <p role={failed ? "alert" : "status"}>{notice}</p>}
       {failed && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            setJob(undefined)
-            setNotice("")
-            setFailed(false)
-            setAttempt((value) => value + 1)
-          }}
-        >
+        <Button variant="outline" onClick={onRetry}>
           Retry
         </Button>
       )}
@@ -547,6 +559,7 @@ const SummaryDetails = ({ item }: SummaryDetailsProps) => {
   const queryClient = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
   const [jobId, setJobId] = useState<string>()
+  const [attempt, setAttempt] = useState(0)
 
   const handleOpenChange = (open: boolean) => {
     if (open) {
@@ -578,7 +591,11 @@ const SummaryDetails = ({ item }: SummaryDetailsProps) => {
         <div className="min-h-0 min-w-0 overflow-y-auto py-4 [overflow-wrap:anywhere]">
           {isOpen &&
             (jobId ? (
-              <LiveJob key={jobId} jobId={jobId} />
+              <LiveJob
+                key={`${jobId}:${attempt}`}
+                jobId={jobId}
+                onRetry={() => setAttempt((value) => value + 1)}
+              />
             ) : (
               <p>No recent task found. Generate a summary first.</p>
             ))}

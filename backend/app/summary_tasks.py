@@ -18,6 +18,12 @@ def run_summary_job(job_id: uuid.UUID) -> None:
         if job is None or job.status != "pending":
             return
 
+        item = job.item
+        if item is None:
+            return
+        text = item.description or item.title
+        full_summary = f"模拟摘要：{text[:80]}"
+
         job.status = "running"
         job.progress = 10
         job.updated_at = get_datetime_utc()
@@ -43,15 +49,9 @@ def run_summary_job(job_id: uuid.UUID) -> None:
                 if progress == 90 and job.item and job.item.title.startswith("[fail]"):
                     raise RuntimeError("Simulated failure")
 
+                end = len(full_summary) * progress // 100
+                job.result = full_summary[:end]
                 if progress == 100:
-                    item = job.item
-
-                    if item is None:
-                        raise RuntimeError("Item missing")
-
-                    text = item.description or item.title
-
-                    job.result = f"模拟摘要：{text[:80]}"
                     job.error = None
                     job.status = "success"
 
