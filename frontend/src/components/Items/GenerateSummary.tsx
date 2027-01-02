@@ -49,6 +49,11 @@ const GenerateSummary = ({ item, onSuccess }: GenerateSummaryProps) => {
         ["summary-jobs", "last-created", job.item_id],
         job.id,
       )
+
+      void queryClient.invalidateQueries({
+        queryKey: ["summary-jobs", "history", job.item_id],
+      })
+
       showSuccessToast("Summary task created")
 
       setIsOpen(false)

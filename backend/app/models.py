@@ -159,6 +159,18 @@ class SummaryJobPublic(SQLModel):
     updated_at: datetime | None = None
 
 
+class SummaryJobListEntry(SQLModel):
+    id: uuid.UUID
+    status: str
+    progress: int
+    created_at: datetime | None
+
+
+class SummaryJobsPublic(SQLModel):
+    data: list[SummaryJobListEntry]
+    count: int
+
+
 # Generic message
 class Message(SQLModel):
     message: str

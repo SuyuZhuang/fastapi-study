@@ -76,7 +76,7 @@ interface LiveJobProps {
   onRetry: () => void
 }
 
-function LiveJob({ jobId, onRetry }: LiveJobProps) {
+export function LiveJob({ jobId, onRetry }: LiveJobProps) {
   const [job, setJob] = useState<SummaryJobPublic>()
   const [notice, setNotice] = useState("")
   const [failed, setFailed] = useState(false)

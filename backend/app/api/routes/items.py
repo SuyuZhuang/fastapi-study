@@ -1,7 +1,7 @@
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep, check_item_access
@@ -13,7 +13,9 @@ from app.models import (
     ItemUpdate,
     Message,
     SummaryJob,
+    SummaryJobListEntry,
     SummaryJobPublic,
+    SummaryJobsPublic,
 )
 from app.summary_events import append_event
 from app.summary_tasks import run_summary_job
@@ -149,3 +151,46 @@ def create_summary_job(
     background_tasks.add_task(run_summary_job, response.id)
 
     return response
+
+
+@router.get("/{item_id}/summary-jobs", response_model=SummaryJobsPublic)
+def read_summary_jobs(
+    session: SessionDep,
+    current_user: CurrentUser,
+    item_id: uuid.UUID,
+    skip: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 5,
+) -> SummaryJobsPublic:
+    item = session.get(Item, item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+
+    check_item_access(item, current_user)
+    belongs_to_item = SummaryJob.item_id == item_id
+    count_statement = (
+        select(func.count()).select_from(SummaryJob).where(belongs_to_item)
+    )
+    count = session.exec(count_statement).one()
+
+    statement = (
+        select(
+            SummaryJob.id,
+            SummaryJob.status,
+            SummaryJob.progress,
+            SummaryJob.created_at,
+        )
+        .where(belongs_to_item)
+        .order_by(
+            col(SummaryJob.created_at).desc().nulls_last(),
+            col(SummaryJob.id).desc(),
+        )
+        .offset(skip)
+        .limit(limit)
+    )
+
+    rows = session.exec(statement).all()
+
+    return SummaryJobsPublic(
+        data=[SummaryJobListEntry.model_validate(row) for row in rows],
+        count=count,
+    )

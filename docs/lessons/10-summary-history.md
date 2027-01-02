@@ -1,6 +1,6 @@
 # 第 10 课 · 查看历史摘要
 
-[课程大纲](../../COURSE.md) · [第 9 课](09-react-sse.md) · 练习中
+[课程大纲](../../COURSE.md) · [第 9 课](09-react-sse.md) · [第 11 课](11-summary-concurrency.md) · 已通过验收
 
 **本课任务**　在 Items 的行菜单增加 Summary History。刷新浏览器后仍能查看同一条 Item 的多次摘要。每页 5 条，点一条看详情，返回时保留页码，关闭再打开从第一页开始。
 
@@ -33,7 +33,7 @@ GET /api/v1/items/{item_id}/summary-jobs?skip=0&limit=5
 ```
 
 - `item_id` 表示父资源的 UUID。拿它查 Item 并执行权限判断。打开某行详情时使用该行的任务 `id`。
-- `skip` 默认 0，最小 0。`limit` 默认 5，范围 1～50。与 [Items 列表](../../backend/app/api/routes/items.py) 的分页参数命名一致。
+- `skip` 默认 0，最小 0，上限为 `2**63 - 1`。`limit` 默认 5，范围 1～50。与 [Items 列表](../../backend/app/api/routes/items.py) 的分页参数命名一致。
 - 响应中 `count` 是该 Item 的任务总数，`data` 是当前页。7 条任务的第二页应返回 2 行，`count` 仍为 7。
 
 以只有一条任务的 Item 为例，响应如下。
@@ -80,6 +80,8 @@ GET /api/v1/items/{item_id}/summary-jobs?skip=0&limit=5
 **断点**　停在读取 `rows` 后的 `return`。观察 `item.id`、`count`、`len(rows)`，有数据时查看 `rows[0].id`。把第二页的 ID 与第 1 节 SQL 对照。若 `count` 等于第二页的行数，检查是否把 `limit` 放进了计数查询。
 
 **分页边界**　对同一批数据，两个排序字段能确定唯一顺序。两次请求之间若有新记录插到第一页，OFFSET 可能把原先的末行再次带到第二页。可以先取第一页、新增一条任务、再取第二页来观察这个现象。本课按现有项目的 OFFSET 约定实现，验收顺序时固定数据集。
+
+**参数边界实验**　Python 的 `int` 能表示比 Java 的 `long` 更大的数。本项目的 PostgreSQL 在执行 `OFFSET` 时使用有符号 64 位整数。只设置 `ge=0` 时，`skip=9223372036854775808` 会通过入口校验，随后数据库抛出 `NumericValueOutOfRange`，接口返回 500。给 `Query` 增加 `le=2**63 - 1` 后，用同一个请求验证返回 422。复用已带认证头的请求，直接编辑 URL 中的十进制数字，避免前端数值转换造成精度损失。
 
 ## 3. 用 SQL 日志定位 N+1
 
@@ -181,6 +183,7 @@ git diff --stat -- src/client
 | A 取 `skip=7`，另查一条无任务的 Item | 前者 `data=[]`、`count=7`，后者 `count=0`，页面提示空列表 |
 | 未登录、其他普通用户、管理员、随机不存在的 UUID | 分别得到 401、403、200、404，后两次使用有效登录身份 |
 | 分别传 `skip=-1`、`limit=0`、`limit=51` | 均返回 422 |
+| 补充实验，分别传 `skip=9223372036854775807` 和 `skip=9223372036854775808` | 前者返回 200 和空页，后者返回 422 |
 | 刷新浏览器，打开 A 的历史，选择第二页两条不同任务 | 每次详情 ID 和所点行一致，返回时仍在第二页 |
 | 查看运行中任务后返回列表，或直接关闭 | 旧 SSE 被取消，返回列表时重新取该页状态 |
 | 打开一条有详情但没有事件的旧任务 | SSE 返回 409 后展示已保存的详情 |
@@ -200,7 +203,13 @@ cd ..\frontend
 ..\node_modules\.bin\biome.cmd check src/components/Items/SummaryHistory.tsx src/components/Items/SummaryDetails.tsx src/components/Items/ItemActionsMenu.tsx src/components/Items/GenerateSummary.tsx
 ```
 
-## 7. 完整参考实现
+### 6.1 验收记录
+
+在隔离的 PostgreSQL 中用 7 条同一创建时间的任务复查，前两页分别返回 5 条和 2 条，顺序与 ID 降序一致。最大合法偏移量返回 200 和空页，再加 1 返回 422，后者没有查询任务表。普通列表请求执行 4 次 SELECT。数据库调试日志已关闭，Ruff、mypy、ty、TypeScript 和 Biome 检查通过。
+
+Chrome 联调覆盖刷新后打开历史、从两条不同详情返回第二页、旧任务的 409 回退、新任务排在首页、跨 Item 隔离，以及返回或关闭时取消 SSE。列表出错场景用模拟 500 验证，点击 Retry 后恢复真实请求。
+
+## 7. 功能验收版本
 
 以下按文件列出新增代码和局部改动。SDK 通过第 4 节生成。
 
@@ -239,7 +248,7 @@ def read_summary_jobs(
     session: SessionDep,
     current_user: CurrentUser,
     item_id: uuid.UUID,
-    skip: Annotated[int, Query(ge=0)] = 0,
+    skip: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=50)] = 5,
 ) -> SummaryJobsPublic:
     item = session.get(Item, item_id)

@@ -159,6 +159,28 @@ export type PrivateUserCreate = {
 };
 
 /**
+ * SummaryJobListEntry
+ */
+export type SummaryJobListEntry = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Progress
+     */
+    progress: number;
+    /**
+     * Created At
+     */
+    created_at: string | null;
+};
+
+/**
  * SummaryJobPublic
  */
 export type SummaryJobPublic = {
@@ -194,6 +216,20 @@ export type SummaryJobPublic = {
      * Updated At
      */
     updated_at?: string | null;
+};
+
+/**
+ * SummaryJobsPublic
+ */
+export type SummaryJobsPublic = {
+    /**
+     * Data
+     */
+    data: Array<SummaryJobListEntry>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -959,6 +995,45 @@ export type itemsUpdateItemResponses = {
 
 export type itemsUpdateItemResponse = itemsUpdateItemResponses[keyof itemsUpdateItemResponses];
 
+export type itemsReadSummaryJobsData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/items/{item_id}/summary-jobs';
+};
+
+export type itemsReadSummaryJobsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type itemsReadSummaryJobsError = itemsReadSummaryJobsErrors[keyof itemsReadSummaryJobsErrors];
+
+export type itemsReadSummaryJobsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SummaryJobsPublic;
+};
+
+export type itemsReadSummaryJobsResponse = itemsReadSummaryJobsResponses[keyof itemsReadSummaryJobsResponses];
+
 export type itemsCreateSummaryJobData = {
     body?: never;
     path: {
@@ -1018,6 +1093,39 @@ export type summaryJobsReadSummaryJobResponses = {
 };
 
 export type summaryJobsReadSummaryJobResponse = summaryJobsReadSummaryJobResponses[keyof summaryJobsReadSummaryJobResponses];
+
+export type summaryJobsStreamSummaryEventsData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: {
+        /**
+         * After
+         */
+        after?: number;
+    };
+    url: '/api/v1/summary-jobs/{job_id}/events';
+};
+
+export type summaryJobsStreamSummaryEventsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type summaryJobsStreamSummaryEventsError = summaryJobsStreamSummaryEventsErrors[keyof summaryJobsStreamSummaryEventsErrors];
+
+export type summaryJobsStreamSummaryEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;
