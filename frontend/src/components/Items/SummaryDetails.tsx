@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 
+import JobActions from "./JobActions"
 import { StreamError, subscribe } from "./summaryStream"
 
 interface SummaryDetailsProps {
@@ -51,6 +52,8 @@ function JobInfo({ job }: JobInfoProps) {
           {job.created_at ? new Date(job.created_at).toLocaleString() : "—"}
         </p>
       </div>
+      {job.retry_of_id && <p>Retry of {job.retry_of_id}</p>}
+      {job.status === "cancelled" && <p>Summary cancelled.</p>}
       {job.status === "pending" && <p>Waiting to start…</p>}
       {job.status === "running" && <p>Generating summary…</p>}
       {job.status === "running" && job.result && (
@@ -73,10 +76,11 @@ function JobInfo({ job }: JobInfoProps) {
 
 interface LiveJobProps {
   jobId: string
+  onOpenJob: (id: string) => void
   onRetry: () => void
 }
 
-export function LiveJob({ jobId, onRetry }: LiveJobProps) {
+export function LiveJob({ jobId, onOpenJob, onRetry }: LiveJobProps) {
   const [job, setJob] = useState<SummaryJobPublic>()
   const [notice, setNotice] = useState("")
   const [failed, setFailed] = useState(false)
@@ -127,11 +131,14 @@ export function LiveJob({ jobId, onRetry }: LiveJobProps) {
           if (seq <= after) continue
           if (seq !== after + 1) break
 
-          setJob(next)
+          // The cancel response can arrive before older progress events.
+          setJob((current) =>
+            current?.status === "cancelled" ? current : next,
+          )
           setNotice("")
           after = seq
           retries = 0
-          if (next.status === "success" || next.status === "failed") {
+          if (["success", "failed", "cancelled"].includes(next.status)) {
             terminal = next
             break
           }
@@ -180,11 +187,22 @@ export function LiveJob({ jobId, onRetry }: LiveJobProps) {
   return (
     <div className="grid min-w-0 gap-3">
       {job && <JobInfo job={job} />}
+      {job && !failed && (
+        <JobActions
+          job={job}
+          onCancelled={(saved) => {
+            setJob(saved)
+            setNotice("")
+          }}
+          onOpenJob={onOpenJob}
+          onRefresh={onRetry}
+        />
+      )}
       {!job && !notice && <p role="status">Connecting…</p>}
       {notice && <p role={failed ? "alert" : "status"}>{notice}</p>}
       {failed && (
         <Button variant="outline" onClick={onRetry}>
-          Retry
+          Reconnect
         </Button>
       )}
     </div>
@@ -230,6 +248,7 @@ const SummaryDetails = ({ item }: SummaryDetailsProps) => {
               <LiveJob
                 key={`${jobId}:${attempt}`}
                 jobId={jobId}
+                onOpenJob={setJobId}
                 onRetry={() => setAttempt((value) => value + 1)}
               />
             ) : (

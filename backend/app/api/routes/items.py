@@ -17,8 +17,7 @@ from app.models import (
     SummaryJobPublic,
     SummaryJobsPublic,
 )
-from app.summary_events import append_event
-from app.summary_tasks import run_summary_job
+from app.summary_tasks import enqueue_summary_job
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -137,20 +136,7 @@ def create_summary_job(
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     check_item_access(item, current_user)
-    summary_job = SummaryJob(item_id=item.id)
-
-    session.add(summary_job)
-    session.flush()
-
-    append_event(session, summary_job)
-
-    response = SummaryJobPublic.model_validate(summary_job)
-
-    session.commit()
-
-    background_tasks.add_task(run_summary_job, response.id)
-
-    return response
+    return enqueue_summary_job(session, background_tasks, item_id)
 
 
 @router.get("/{item_id}/summary-jobs", response_model=SummaryJobsPublic)

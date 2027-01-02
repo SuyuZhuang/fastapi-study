@@ -3,7 +3,8 @@ import { z } from "zod"
 const snapshot = z.object({
   id: z.string(),
   item_id: z.string(),
-  status: z.enum(["pending", "running", "success", "failed"]),
+  retry_of_id: z.string().nullish(),
+  status: z.enum(["pending", "running", "success", "failed", "cancelled"]),
   progress: z.number().int().min(0).max(100),
   result: z.string().nullish(),
   error: z.string().nullish(),

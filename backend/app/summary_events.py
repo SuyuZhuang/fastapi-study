@@ -5,6 +5,8 @@ from sqlmodel import Session, col, func, select
 from app.core.db import engine
 from app.models import SummaryEvent, SummaryJob, SummaryJobPublic
 
+TERMINAL_STATUSES = frozenset({"success", "failed", "cancelled"})
+
 
 def latest_seq(session: Session, job_id: uuid.UUID) -> int:
     statement = select(func.max(SummaryEvent.seq)).where(SummaryEvent.job_id == job_id)
@@ -30,7 +32,7 @@ def read_batch(job_id: uuid.UUID, after: int) -> tuple[list[SummaryEvent], bool]
         if job is None:
             return [], True
 
-        finished = job.status in {"success", "failed"}
+        finished = job.status in TERMINAL_STATUSES
 
         statement = (
             select(SummaryEvent)

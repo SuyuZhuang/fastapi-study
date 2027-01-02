@@ -113,6 +113,19 @@ class ItemsPublic(SQLModel):
 class SummaryJob(SQLModel, table=True):
     __tablename__ = "summary_job"
 
+    __table_args__ = (
+        UniqueConstraint(
+            "retry_of_id",
+            name="uq_summary_job_retry_of_id",
+        ),
+    )
+
+    retry_of_id: uuid.UUID | None = Field(
+        default=None,
+        foreign_key="summary_job.id",
+        ondelete="SET NULL",
+    )
+
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     item_id: uuid.UUID = Field(
         foreign_key="item.id", nullable=False, ondelete="CASCADE", index=True
@@ -157,6 +170,7 @@ class SummaryJobPublic(SQLModel):
     error: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    retry_of_id: uuid.UUID | None = None
 
 
 class SummaryJobListEntry(SQLModel):

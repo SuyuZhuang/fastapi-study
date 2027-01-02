@@ -2,10 +2,11 @@ import logging
 import time
 import uuid
 
+from fastapi import BackgroundTasks
 from sqlmodel import Session
 
 from app.core.db import engine
-from app.models import SummaryJob, get_datetime_utc
+from app.models import SummaryJob, SummaryJobPublic, get_datetime_utc
 from app.summary_events import append_event
 
 logger = logging.getLogger(__name__)
@@ -78,3 +79,20 @@ def run_summary_job(job_id: uuid.UUID) -> None:
             job.updated_at = get_datetime_utc()
 
             append_event(session, job)
+
+
+def enqueue_summary_job(
+    session: Session,
+    background_tasks: BackgroundTasks,
+    item_id: uuid.UUID,
+    *,
+    retry_of_id: uuid.UUID | None = None,
+) -> SummaryJobPublic:
+    job = SummaryJob(item_id=item_id, retry_of_id=retry_of_id)
+    session.add(job)
+    session.flush()
+    append_event(session, job)
+    response = SummaryJobPublic.model_validate(job)
+    session.commit()
+    background_tasks.add_task(run_summary_job, response.id)
+    return response

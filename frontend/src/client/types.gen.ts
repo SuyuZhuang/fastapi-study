@@ -216,6 +216,10 @@ export type SummaryJobPublic = {
      * Updated At
      */
     updated_at?: string | null;
+    /**
+     * Retry Of Id
+     */
+    retry_of_id?: string | null;
 };
 
 /**
@@ -1126,6 +1130,66 @@ export type summaryJobsStreamSummaryEventsResponses = {
      */
     200: unknown;
 };
+
+export type summaryJobsCancelSummaryJobData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/summary-jobs/{job_id}/cancel';
+};
+
+export type summaryJobsCancelSummaryJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type summaryJobsCancelSummaryJobError = summaryJobsCancelSummaryJobErrors[keyof summaryJobsCancelSummaryJobErrors];
+
+export type summaryJobsCancelSummaryJobResponses = {
+    /**
+     * Successful Response
+     */
+    200: SummaryJobPublic;
+};
+
+export type summaryJobsCancelSummaryJobResponse = summaryJobsCancelSummaryJobResponses[keyof summaryJobsCancelSummaryJobResponses];
+
+export type summaryJobsRetrySummaryJobData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/summary-jobs/{job_id}/retry';
+};
+
+export type summaryJobsRetrySummaryJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type summaryJobsRetrySummaryJobError = summaryJobsRetrySummaryJobErrors[keyof summaryJobsRetrySummaryJobErrors];
+
+export type summaryJobsRetrySummaryJobResponses = {
+    /**
+     * Successful Response
+     */
+    200: SummaryJobPublic;
+};
+
+export type summaryJobsRetrySummaryJobResponse = summaryJobsRetrySummaryJobResponses[keyof summaryJobsRetrySummaryJobResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

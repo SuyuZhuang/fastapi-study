@@ -48,6 +48,7 @@ function HistoryContent({ itemId }: { itemId: string }) {
         <LiveJob
           key={`${jobId}:${attempt}`}
           jobId={jobId}
+          onOpenJob={setJobId}
           onRetry={() => setAttempt((value) => value + 1)}
         />
       </div>
