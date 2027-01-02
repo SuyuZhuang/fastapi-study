@@ -1,27 +1,55 @@
+import uuid
 from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, delete
+from sqlalchemy import text
+from sqlalchemy.schema import CreateSchema, DropSchema
+from sqlmodel import Session, SQLModel, create_engine
 
+from app import summary_events, summary_tasks, summary_worker
+from app.api import deps
+from app.core import db as database
 from app.core.config import settings
-from app.core.db import engine, init_db
 from app.main import app
-from app.models import Item, User
 from tests.utils.user import authentication_token_from_email
 from tests.utils.utils import get_superuser_token_headers
 
 
 @pytest.fixture(scope="session", autouse=True)
 def db() -> Generator[Session]:
-    with Session(engine) as session:
-        init_db(session)
-        yield session
-        statement = delete(Item)
-        session.execute(statement)
-        statement = delete(User)
-        session.execute(statement)
-        session.commit()
+    schema = f"test_{uuid.uuid4().hex}"
+    admin = database.engine
+    isolated = create_engine(
+        admin.url,
+        connect_args={"options": f"-csearch_path={schema}"},
+    )
+    with admin.begin() as conn:
+        conn.execute(CreateSchema(schema))
+
+    try:
+        with isolated.connect() as conn:
+            assert conn.scalar(text("SELECT current_schema()")) == schema
+        SQLModel.metadata.create_all(isolated)
+
+        # These modules hold their own references to the database engine.
+        with pytest.MonkeyPatch.context() as patch:
+            for module in (
+                database,
+                deps,
+                summary_tasks,
+                summary_events,
+                summary_worker,
+            ):
+                patch.setattr(module, "engine", isolated)
+
+            with Session(isolated) as session:
+                database.init_db(session)
+                yield session
+    finally:
+        isolated.dispose()
+        with admin.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True))
 
 
 @pytest.fixture(scope="module")
